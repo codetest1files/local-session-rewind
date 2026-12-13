@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "local.session-rewind",
   "name": "会话回退",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "一键回退：把对话跳回任意历史轮次，并用自动本地快照把工作区文件恢复到该轮开始之前的状态。快照只保存在插件私有数据目录内。",
   "i18n": {
     "en": {
