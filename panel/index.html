@@ -1,0 +1,431 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title></title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1a1a1a; --muted: #6b7280; --border: #e5e7eb;
+    --card: #f9fafb; --accent: #2563eb; --accent-fg: #ffffff;
+    --danger: #dc2626; --ok: #16a34a; --warn: #d97706;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17181c; --fg: #e5e7eb; --muted: #9ca3af; --border: #2d2f36;
+      --card: #1f2126; --accent: #3b82f6; --accent-fg: #ffffff;
+      --danger: #f87171; --ok: #4ade80; --warn: #fbbf24;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 16px; background: var(--bg); color: var(--fg);
+    font: 13px/1.5 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  h1 { font-size: 15px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 12px; margin-bottom: 12px; }
+  .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+  button {
+    font: inherit; padding: 5px 12px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--card); color: var(--fg); cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+  button.danger { color: var(--danger); }
+  button:disabled { opacity: .5; cursor: default; }
+  label.toggle { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); cursor: pointer; }
+  .turn {
+    border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px;
+    background: var(--card);
+  }
+  .turn .row { display: flex; gap: 10px; align-items: flex-start; }
+  .turn .idx {
+    flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--border);
+    display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--muted);
+  }
+  .turn .preview { flex: 1; min-width: 0; word-break: break-word; }
+  .turn .meta { color: var(--muted); font-size: 11px; margin-top: 3px; }
+  .badge {
+    display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 11px;
+    border: 1px solid var(--border); color: var(--muted); margin-left: 6px;
+  }
+  .badge.ok { color: var(--ok); border-color: var(--ok); }
+  .badge.no { color: var(--warn); border-color: var(--warn); }
+  .confirm {
+    margin-top: 8px; padding: 8px 10px; border-radius: 6px;
+    border: 1px dashed var(--danger); display: none;
+  }
+  .confirm.open { display: block; }
+  .confirm .warn-text { color: var(--danger); font-size: 12px; margin-bottom: 6px; }
+  .confirm .actions { display: flex; gap: 8px; margin-top: 6px; }
+  section.snapshots { margin-top: 18px; }
+  section.snapshots h2 { font-size: 13px; margin: 0 0 8px; }
+  .snap {
+    display: flex; gap: 10px; align-items: center; padding: 6px 10px;
+    border-bottom: 1px solid var(--border); font-size: 12px;
+  }
+  .snap .grow { flex: 1; color: var(--muted); }
+  #status { margin-top: 12px; font-size: 12px; min-height: 18px; white-space: pre-wrap; }
+  #status.ok { color: var(--ok); } #status.err { color: var(--danger); }
+  .empty { color: var(--muted); padding: 20px 0; text-align: center; }
+</style>
+</head>
+<body>
+<h1 id="pageTitle"></h1>
+<div class="sub" id="sessionLine"></div>
+
+<div class="toolbar">
+  <button id="refreshBtn"></button>
+  <button id="snapNowBtn"></button>
+  <label class="toggle"><input type="checkbox" id="autoSnapToggle"> <span id="autoSnapLabel"></span></label>
+</div>
+
+<div id="turnList"></div>
+
+<section class="snapshots">
+  <h2><span id="snapTitle"></span> <span class="badge" id="snapCount"></span></h2>
+  <div id="snapList"></div>
+</section>
+
+<div id="status"></div>
+
+<script>
+"use strict";
+const COPY = {
+  en: {
+    title: "Session Rewind",
+    noSession: "No open session",
+    sessionLine: "Session: {session} · {messages} messages · {turns} turns",
+    refresh: "Refresh",
+    snapNow: "Snapshot now",
+    snapNowTip: "Take a snapshot of the current workspace right now",
+    autoSnap: "Auto-snapshot each turn",
+    loading: "Loading…",
+    noTurns: "This session has no user messages yet",
+    emptyMsg: "(empty message)",
+    touchedFiles: "{count} files touched",
+    snapBadge: "Snapshot {time} · {files} files",
+    noSnap: "No snapshot",
+    rewind: "Rewind",
+    warnText: "This message and everything after it will be deleted. This cannot be undone.",
+    restoreLabel: "Also restore files to their state before this turn",
+    restoreNoSnap: "(no snapshot, unavailable)",
+    confirmRewind: "Confirm rewind",
+    cancel: "Cancel",
+    rewinding: "Rewinding…",
+    truncateFail: "Conversation rewind failed: {error}",
+    filesNotRestored: "Files were not restored",
+    fileFail: "File restore failed: {error}",
+    fileRestored: "Restored {restored} files, deleted {deleted} new files",
+    done: "Rewind complete",
+    rewindFail: "Rewind failed: {error}",
+    loadFail: "Load failed: {error}",
+    loadError: "Failed to read session messages: {error}",
+    snapshots: "Snapshots",
+    noSnapList: "No snapshots yet. Enable auto-snapshot and the next user message creates one automatically.",
+    manual: "Manual",
+    auto: "Auto",
+    delSnap: "Delete",
+    delSnapFail: "Delete snapshot failed: {error}",
+    snapDoing: "Snapshotting…",
+    snapExists: "Snapshot already exists",
+    snapDone: "Snapshot complete: {files} files, {bytes}",
+    snapFail: "Snapshot failed: {error}",
+    settingsFail: "Settings failed: {error}",
+    autoOn: "Auto-snapshot enabled",
+    autoOff: "Auto-snapshot disabled",
+    generic: "unknown error"
+  },
+  "zh-CN": {
+    title: "会话回退",
+    noSession: "当前没有打开的会话",
+    sessionLine: "会话：{session} · {messages} 条消息 · {turns} 个回合",
+    refresh: "刷新",
+    snapNow: "立即快照",
+    snapNowTip: "立即为当前工作区拍一个快照",
+    autoSnap: "每轮自动快照",
+    loading: "加载中…",
+    noTurns: "这个会话还没有用户消息",
+    emptyMsg: "（空消息）",
+    touchedFiles: "触及文件 {count} 个",
+    snapBadge: "快照 {time} · {files} 文件",
+    noSnap: "无快照",
+    rewind: "回退",
+    warnText: "将删除此消息及之后的全部对话，无法撤销。",
+    restoreLabel: "同时把文件恢复到该轮之前",
+    restoreNoSnap: "（无快照，不可用）",
+    confirmRewind: "确认回退",
+    cancel: "取消",
+    rewinding: "正在回退…",
+    truncateFail: "对话回退失败：{error}",
+    filesNotRestored: "文件未恢复",
+    fileFail: "文件恢复失败：{error}",
+    fileRestored: "已恢复 {restored} 个文件，删除 {deleted} 个新建文件",
+    done: "回退完成",
+    rewindFail: "回退失败：{error}",
+    loadFail: "加载失败：{error}",
+    loadError: "读取会话消息失败：{error}",
+    snapshots: "快照列表",
+    noSnapList: "暂无快照。开启每轮自动快照后，下一条用户消息发出时会自动拍快照。",
+    manual: "手动",
+    auto: "自动",
+    delSnap: "删除",
+    delSnapFail: "删除快照失败：{error}",
+    snapDoing: "正在快照…",
+    snapExists: "快照已存在",
+    snapDone: "快照完成：{files} 个文件，{bytes}",
+    snapFail: "快照失败：{error}",
+    settingsFail: "设置失败：{error}",
+    autoOn: "已开启每轮自动快照",
+    autoOff: "已关闭每轮自动快照",
+    generic: "未知错误"
+  }
+};
+
+const $ = (id) => document.getElementById(id);
+const bridge = window.pluginBridge;
+let state = null;
+
+function pickLocale() {
+  const nav = String((navigator && navigator.language) || "en").toLowerCase();
+  return nav.startsWith("zh") ? "zh-CN" : "en";
+}
+const LOCALE = COPY[pickLocale()] ? pickLocale() : "zh-CN";
+const t = (key) => (COPY[LOCALE] && COPY[LOCALE][key]) || COPY.en[key] || key;
+const fill = (id, text) => { const el = $(id); if (el) el.textContent = text; };
+const fmt = (msg, vars) => {
+  let s = String(msg);
+  for (const k of Object.keys(vars || {})) s = s.split("{" + k + "}").join(String(vars[k]));
+  return s;
+};
+
+function invoke(channel, payload) {
+  return bridge.invoke(channel, payload ?? {});
+}
+
+function setStatus(text, kind) {
+  const el = $("status");
+  el.textContent = text || "";
+  el.className = kind || "";
+}
+
+function emptyBox(text) {
+  const box = document.createElement("div");
+  box.className = "empty";
+  box.textContent = text;
+  return box;
+}
+
+function fmtBytes(n) {
+  if (!n) return "0 B";
+  const units = ["B", "KB", "MB", "GB"];
+  let i = 0;
+  while (n >= 1024 && i < units.length - 1) { n /= 1024; i += 1; }
+  return `${n.toFixed(i ? 1 : 0)} ${units[i]}`;
+}
+
+function fmtTime(ts) {
+  if (!ts) return "?";
+  const d = new Date(ts);
+  const p = (x) => String(x).padStart(2, "0");
+  return `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function buildTurnCard(turn) {
+  const hasSnap = Boolean(turn.snapshot);
+  const card = document.createElement("div");
+  card.className = "turn";
+
+  const row = document.createElement("div");
+  row.className = "row";
+  const idx = document.createElement("div");
+  idx.className = "idx";
+  idx.textContent = String(turn.index);
+  const preview = document.createElement("div");
+  preview.className = "preview";
+  const text = document.createElement("div");
+  text.textContent = turn.preview || t("emptyMsg");
+  const meta = document.createElement("div");
+  meta.className = "meta";
+  meta.textContent = fmt(t("touchedFiles"), { count: turn.files.length });
+  const badge = document.createElement("span");
+  if (hasSnap) {
+    badge.className = "badge ok";
+    badge.textContent = fmt(t("snapBadge"), { time: fmtTime(turn.snapshot.createdAt), files: turn.snapshot.fileCount });
+  } else {
+    badge.className = "badge no";
+    badge.textContent = t("noSnap");
+  }
+  meta.appendChild(document.createTextNode(" "));
+  meta.appendChild(badge);
+  preview.appendChild(text);
+  preview.appendChild(meta);
+  const rewindBtn = document.createElement("button");
+  rewindBtn.className = "danger rewindBtn";
+  rewindBtn.textContent = t("rewind");
+  if (!turn.userMessageId) rewindBtn.disabled = true;
+  row.appendChild(idx);
+  row.appendChild(preview);
+  row.appendChild(rewindBtn);
+
+  const confirmBox = document.createElement("div");
+  confirmBox.className = "confirm";
+  const warn = document.createElement("div");
+  warn.className = "warn-text";
+  warn.textContent = t("warnText");
+  const label = document.createElement("label");
+  label.className = "toggle";
+  const chk = document.createElement("input");
+  chk.type = "checkbox";
+  chk.className = "restoreChk";
+  chk.checked = hasSnap;
+  chk.disabled = !hasSnap;
+  const labelText = document.createElement("span");
+  labelText.textContent = hasSnap ? t("restoreLabel") : `${t("restoreLabel")} ${t("restoreNoSnap")}`;
+  label.appendChild(chk);
+  label.appendChild(labelText);
+  const actions = document.createElement("div");
+  actions.className = "actions";
+  const doBtn = document.createElement("button");
+  doBtn.className = "primary doBtn";
+  doBtn.textContent = t("confirmRewind");
+  const cancelBtn = document.createElement("button");
+  cancelBtn.className = "cancelBtn";
+  cancelBtn.textContent = t("cancel");
+  actions.appendChild(doBtn);
+  actions.appendChild(cancelBtn);
+  confirmBox.appendChild(warn);
+  confirmBox.appendChild(label);
+  confirmBox.appendChild(actions);
+
+  card.appendChild(row);
+  card.appendChild(confirmBox);
+
+  rewindBtn.addEventListener("click", () => confirmBox.classList.toggle("open"));
+  cancelBtn.addEventListener("click", () => confirmBox.classList.remove("open"));
+  doBtn.addEventListener("click", async (ev) => {
+    const btn = ev.currentTarget;
+    btn.disabled = true;
+    const restoreFiles = chk.checked;
+    setStatus(t("rewinding"));
+    try {
+      const result = await invoke("rewind.run", { messageId: turn.userMessageId, restoreFiles });
+      const parts = [];
+      if (result.truncateError) parts.push(fmt(t("truncateFail"), { error: result.truncateError }));
+      if (restoreFiles) {
+        const fr = result.fileResult;
+        if (!fr) parts.push(t("filesNotRestored"));
+        else if (fr.error) parts.push(fmt(t("fileFail"), { error: fr.error }));
+        else parts.push(fmt(t("fileRestored"), { restored: fr.restored, deleted: fr.deleted.length }));
+      }
+      setStatus(parts.length ? parts.join("; ") : t("done"), result.truncateError ? "err" : "ok");
+      await load();
+    } catch (error) {
+      setStatus(fmt(t("rewindFail"), { error: (error && error.message) || t("generic") }), "err");
+      btn.disabled = false;
+    }
+  });
+  return card;
+}
+
+function buildSnapRow(snap) {
+  const row = document.createElement("div");
+  row.className = "snap";
+  const time = document.createElement("span");
+  time.textContent = fmtTime(snap.createdAt);
+  const grow = document.createElement("span");
+  grow.className = "grow";
+  grow.textContent = `${snap.kind === "manual" ? t("manual") : t("auto")} · ${snap.fileCount} · ${fmtBytes(snap.totalBytes)}`;
+  const delBtn = document.createElement("button");
+  delBtn.className = "danger delSnapBtn";
+  delBtn.textContent = t("delSnap");
+  delBtn.addEventListener("click", async () => {
+    try {
+      await invoke("rewind.deleteSnapshot", { id: snap.id });
+      await load();
+    } catch (error) {
+      setStatus(fmt(t("delSnapFail"), { error: (error && error.message) || t("generic") }), "err");
+    }
+  });
+  row.appendChild(time);
+  row.appendChild(grow);
+  row.appendChild(delBtn);
+  return row;
+}
+
+function render() {
+  if (!state) return;
+  fill("sessionLine", state.session
+    ? fmt(t("sessionLine"), {
+        session: state.session.title || state.session.id,
+        messages: state.messageCount ?? 0,
+        turns: state.turns.length
+      })
+    : t("noSession"));
+  if (state.loadError) setStatus(fmt(t("loadError"), { error: state.loadError }), "err");
+  $("autoSnapToggle").checked = Boolean(state.settings && state.settings.autoSnapshot);
+
+  const list = $("turnList");
+  list.textContent = "";
+  if (!state.turns.length) {
+    list.appendChild(emptyBox(t("noTurns")));
+  }
+  for (const turn of state.turns) {
+    list.appendChild(buildTurnCard(turn));
+  }
+
+  const snapList = $("snapList");
+  snapList.textContent = "";
+  $("snapCount").textContent = `${state.snapshots.length} / 30`;
+  if (!state.snapshots.length) {
+    snapList.appendChild(emptyBox(t("noSnapList")));
+  }
+  for (const snap of state.snapshots) {
+    snapList.appendChild(buildSnapRow(snap));
+  }
+}
+
+async function load() {
+  try {
+    state = await invoke("rewind.state");
+    render();
+  } catch (error) {
+    setStatus(fmt(t("loadFail"), { error: (error && error.message) || t("generic") }), "err");
+  }
+}
+
+document.documentElement.lang = LOCALE === "zh-CN" ? "zh-CN" : "en";
+document.title = t("title");
+fill("pageTitle", t("title"));
+fill("sessionLine", t("loading"));
+fill("refreshBtn", t("refresh"));
+fill("snapNowBtn", t("snapNow"));
+$("snapNowBtn").title = t("snapNowTip");
+fill("autoSnapLabel", t("autoSnap"));
+fill("snapTitle", t("snapshots"));
+$("turnList").appendChild(emptyBox(t("loading")));
+
+$("refreshBtn").addEventListener("click", () => { setStatus(""); load(); });
+$("snapNowBtn").addEventListener("click", async () => {
+  setStatus(t("snapDoing"));
+  try {
+    const { result } = await invoke("rewind.snapshotNow");
+    setStatus(result.skipped ? t("snapExists") : fmt(t("snapDone"), { files: result.fileCount, bytes: fmtBytes(result.totalBytes) }), "ok");
+    await load();
+  } catch (error) {
+    setStatus(fmt(t("snapFail"), { error: (error && error.message) || t("generic") }), "err");
+  }
+});
+$("autoSnapToggle").addEventListener("change", async (ev) => {
+  try {
+    await invoke("rewind.settings", { autoSnapshot: ev.currentTarget.checked });
+    setStatus(ev.currentTarget.checked ? t("autoOn") : t("autoOff"), "ok");
+  } catch (error) {
+    setStatus(fmt(t("settingsFail"), { error: (error && error.message) || t("generic") }), "err");
+  }
+});
+
+load();
+</script>
+</body>
+</html>
